@@ -4,13 +4,17 @@ Tags: donations, CPT
 Requires at least: 6.5.0
 Tested up to: 6.8.3
 Requires PHP: 8.1
-Stable tag: 5.13.2
+Stable tag: 5.13.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 == Changelog ==
+
+= 5.13.3 =
+* The contact details step requires a 10-digit phone number, in the browser and on the server. 1-800-GOT-JUNK's API rejects any other length, about a quarter of its failures since 2026-11-19.
+* 1-800-GOT-JUNK API posts send the pickup address when the donor gave one different from their home address, and put the home address in the notes. GOT-JUNK checks the address it's sent against its service areas, so donors living outside an area were rejected as "Area Not Serviced" even when the items were inside it.
 
 = 5.13.2 =
 * Security: the College Hunks router no longer writes its whole API request, bearer token included, through `uber_log()`, which printed it in any WP-CLI run that posted to College Hunks.
