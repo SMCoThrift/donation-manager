@@ -39,7 +39,10 @@ if( isset( $_POST['donor']['address'] ) ) {
     'State' => [ 'required', 'trim', 'max_length' => 80 ],
     'ZIP' => [ 'required', 'trim', 'max_length' => 14 ],
     'Contact Email' => [ 'required', 'email', 'trim', 'max_length' => 255 ],
-    'Contact Phone' => [ 'required', 'trim', 'max_length' => 30 ],
+    // Partner APIs (1-800-GOT-JUNK) reject anything but a 10-digit number.
+    'Contact Phone' => [ 'required', 'trim', 'max_length' => 30, 'ten_digits' => function( $value ){
+      return 10 === strlen( preg_replace( '/\D/', '', (string) $value ) );
+    } ],
     'Preferred Donor Code' => [ 'max_length' => 30, 'regexp' => "/^([\w-_]+)$/" ],
     'Reason for Donating' => [ 'max_length' => 140, 'trim' ],
   ];
@@ -131,6 +134,8 @@ if( isset( $_POST['donor']['address'] ) ) {
         $error_msg[] = '<strong><em>' . $field . '</em></strong> can not exceed <em>' . $array['max_length'] . '</em> characters.';
       if( isset( $array['email'] ) && true == $array['email'] )
         $error_msg[] = '<strong><em>' . $field . '</em></strong> must be a valid email address.';
+      if( isset( $array['ten_digits'] ) )
+        $error_msg[] = '<strong><em>' . $field . '</em></strong> must be a 10-digit phone number, including the area code.';
 
       // Preferred Donor Code:
       if( 'Preferred Donor Code' == $field )
