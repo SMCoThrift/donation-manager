@@ -82,9 +82,14 @@ class GotJunkDonationRouter extends DonationRouter{
           $screening_questions = "\n\n# SCREENING QUESTIONS\n" . implode( "\n", $questions );
       $type_of_items = "# TYPE OF ITEMS\n" . implode( ', ',  $donation['items'] ) . "\n\n# DESCRIPTION OF ITEMS\n" . $donation['description'] . "\n\n# LOCATION OF ITEMS\n" . $donation['pickuplocation'] . $screening_questions;
 
+      // GOT-JUNK checks the address it's sent against its service areas, so
+      // send where the items are. When that's not the donor's home, the
+      // home address goes in the notes instead.
+      $location = $donation['address'];
       $pickup_address = '';
-      if( 'Yes' == $donation['different_pickup_address'] ){
-          $pickup_address = "\n\n# PICK UP ADDRESS IS DIFFERENT FROM CUSTOMER ADDRESS:\n" . $donation['pickup_address']['address'] . "\n" . $donation['pickup_address']['city'] . ", " . $donation['pickup_address']['state'] . " " . $donation['pickup_address']['zip'] . "\n";
+      if( 'Yes' == $donation['different_pickup_address'] && ! empty( $donation['pickup_address']['address'] ) && ! empty( $donation['pickup_address']['zip'] ) ){
+          $location = $donation['pickup_address'];
+          $pickup_address = "\n\n# DONOR'S HOME ADDRESS (THE ITEMS ARE AT THE PICK UP ADDRESS ABOVE):\n" . $donation['address']['address'] . "\n" . $donation['address']['city'] . ", " . $donation['address']['state'] . " " . $donation['address']['zip'] . "\n";
       }
       if( array_key_exists( 'pickupdate1', $donation ) ){
         $pickup_dates = array(
@@ -113,11 +118,11 @@ class GotJunkDonationRouter extends DonationRouter{
           'last_name' => $donation['address']['name']['last'],
           'phone' => $donation['phone'],
           'email' => $donation['email'],
-          'street' => $donation['address']['address'],
-          'city' => $donation['address']['city'],
-          'state' => $donation['address']['state'],
+          'street' => $location['address'],
+          'city' => $location['city'],
+          'state' => $location['state'],
           'country' => 'United States',
-          'zip' => $donation['address']['zip'],
+          'zip' => $location['zip'],
           'language'  => 'English',
           'notes'     => $sanitized_instructions,
           'source'    => 'PickUpMyDonation.com (PUMD)',
