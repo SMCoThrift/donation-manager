@@ -32,6 +32,8 @@ use \LightnCandy\SafeString as SafeString;use \LightnCandy\Runtime as LR;return 
     $inary=is_array($in);
     return '<strong>DONATION ID:</strong> '.htmlspecialchars((string)(($inary && isset($in['id'])) ? $in['id'] : null), ENT_QUOTES, 'UTF-8').'<br><br>
 
+'.((LR::ifvar($cx, (($inary && isset($in['followup_note'])) ? $in['followup_note'] : null), false)) ? '<strong>FOLLOW-UP LEAD:</strong> '.htmlspecialchars((string)(($inary && isset($in['followup_note'])) ? $in['followup_note'] : null), ENT_QUOTES, 'UTF-8').'<br><br>
+' : '').'
 <strong>DONOR INFORMATION:</strong><br>
 '.(($inary && isset($in['donor_info'])) ? $in['donor_info'] : null).'<br><br>
 

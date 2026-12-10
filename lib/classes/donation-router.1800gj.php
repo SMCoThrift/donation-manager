@@ -107,6 +107,8 @@ class GotJunkDonationRouter extends DonationRouter{
 
       // $special_instructions = pick updates and $donation['pickup_address']
       $special_instructions = $type_of_items . "\n\n# PREFERRED PICK UP DATES\n" . implode( "\n", $pickup_dates ) . $pickup_address;
+      if( ! empty( $donation['followup_note'] ) )
+        $special_instructions = "# FOLLOW-UP LEAD\n" . $donation['followup_note'] . "\n\n" . $special_instructions;
       $sanitized_instructions = json_encode( $special_instructions );
 
       // Remove leading and trailing quotes that json_encode adds to strings

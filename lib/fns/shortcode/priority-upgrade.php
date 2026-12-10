@@ -1,14 +1,20 @@
 <?php
 namespace DonationManager\shortcodes;
 use const DonationManager\orphanfollowup\{UPGRADE_PAGE,UPGRADED_META};
-use function DonationManager\orphanfollowup\{check_upgrade_link,get_partners};
+use function DonationManager\orphanfollowup\{check_upgrade_link,get_partners,needs_new_dates,get_date_errors};
 use function DonationManager\donations\{get_donation_data};
 use function DonationManager\utilities\{get_alert};
+use function DonationManager\organizations\{get_pickuptimes};
+use function DonationManager\enqueues\{enqueue_datepicker};
 
 /**
  * The page the orphan follow-up email's buttons open: asks the donor to
  * confirm sending their donation to a priority partner. The Send buttons
  * post back to the same page (see orphanfollowup\handle_confirm()).
+ *
+ * When the donor's original pickup dates are no longer available
+ * (orphanfollowup\needs_new_dates()), the page asks for three new ones with
+ * the donation form's date picker, and the partner gets only those.
  *
  * Styled by lib/css/priority-upgrade.css, which loads only on this page.
  *
@@ -53,12 +59,19 @@ function priority_upgrade(){
     $hidden.= '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
   $button = '<button type="submit" class="elementor-button donman-upgrade-button">Send my request to ' . $partner_name . '</button>';
 
+  // With new dates to choose, the top button leads to them instead of
+  // sending a form that isn't filled in yet.
+  $new_dates = needs_new_dates( $donation->ID, $partner['id'] );
+  $top_button = $new_dates? '<a href="#donman-upgrade-dates" class="elementor-button donman-upgrade-button">Choose new pickup dates</a>' : $button;
+
   // Both buttons disable on submit, so a double click can't post twice.
   $html.= '<form class="donman-upgrade" method="post" action="" onsubmit="this.querySelectorAll(\'button\').forEach(function(b){b.disabled=true;b.textContent=\'Sending…\';});">' . $hidden . '<input type="hidden" name="donman_priority_upgrade" value="1">';
   $html.= '<h1 class="donman-upgrade-heading">Send your donation to <span class="donman-upgrade-nowrap">' . $partner_name . end_punctuation( $partner['name'], '?' ) . '</span></h1>';
-  $html.= '<div class="donman-upgrade-head"><div class="donman-upgrade-title">' . partner_logo( $partner['id'] ) . '</div><div class="donman-upgrade-action">' . $button . '</div></div>';
+  $html.= '<div class="donman-upgrade-head"><div class="donman-upgrade-title">' . partner_logo( $partner['id'] ) . '</div><div class="donman-upgrade-action">' . $top_button . '</div></div>';
   $html.= '<div class="donman-upgrade-fee"><strong>' . $partner_name . ' is a fee-based pickup service.</strong> They\'ll contact you to confirm the price and a pickup time before anything is scheduled.</div>';
-  $html.= donation_summary( $data, $partner_name );
+  $html.= donation_summary( $data, $partner_name, $new_dates );
+  if( $new_dates )
+    $html.= new_dates_fields( $partner['id'], $partner_name );
   $html.= str_replace( 'donman-upgrade-button', 'donman-upgrade-button donman-upgrade-button-block', $button );
   $html.= '<p class="donman-upgrade-note">Nothing is scheduled until ' . $partner_name . ' contacts you. Changed your mind? Just close this page, and nothing will be sent.</p>';
   $html.= '</form>';
@@ -116,9 +129,10 @@ function contact_phrase( $data ){
  *
  * @param array  $data         From get_donation_data().
  * @param string $partner_name Escaped partner name.
+ * @param bool   $new_dates    Whether the donor has to choose new pickup dates.
  * @return string HTML.
  */
-function donation_summary( $data, $partner_name ){
+function donation_summary( $data, $partner_name, $new_dates = false ){
   $address = ( 'Yes' == $data['different_pickup_address'] && ! empty( $data['pickup_address'] ) )? $data['pickup_address'] : $data['address'];
 
   $rows = [];
@@ -135,13 +149,55 @@ function donation_summary( $data, $partner_name ){
     if( ! empty( $data[ 'pickupdate' . $i ] ) )
       $dates[] = esc_html( $data[ 'pickupdate' . $i ] . ', ' . $data[ 'pickuptime' . $i ] );
   }
-  if( $dates )
+  if( $new_dates ){
+    $rows['Pickup dates'] = 'Please choose new dates below.' . ( $dates? '<br><span class="donman-upgrade-muted">The dates you first suggested (' . implode( '; ', $dates ) . ') are no longer available.</span>' : '' );
+  } else if( $dates ){
     $rows['Dates you suggested'] = implode( '<br>', $dates ) . '<br><span class="donman-upgrade-muted">' . $partner_name . ' will contact you to confirm a time.</span>';
+  }
 
   $html = '<div class="donman-upgrade-summary"><h2>Your request</h2><dl>';
   foreach( $rows as $label => $value )
     $html.= '<dt>' . esc_html( $label ) . '</dt><dd>' . $value . '</dd>';
   $html.= '</dl></div>';
+
+  return $html;
+}
+
+/**
+ * Three new pickup dates and times, with the donation form's date picker
+ * (lib/js/gl-datepicker.js) set to the partner's pickup days. After a
+ * failed send, it keeps what the donor entered and lists the problems.
+ *
+ * @param int    $org_id       The partner's organization ID.
+ * @param string $partner_name Escaped partner name.
+ * @return string HTML.
+ */
+function new_dates_fields( $org_id, $partner_name ){
+  enqueue_datepicker( $org_id );
+
+  $posted = ( isset( $_POST['donor'] ) && is_array( $_POST['donor'] ) )? wp_unslash( $_POST['donor'] ) : [];
+  $times = get_pickuptimes( $org_id );
+
+  $html = '<div class="donman-upgrade-dates" id="donman-upgrade-dates"><h2>Choose new pickup dates</h2>';
+  $html.= '<p>Please choose three dates and times that work for you. ' . $partner_name . ' will contact you to confirm one.</p>';
+  if( $errors = get_date_errors() )
+    $html.= get_alert( [ 'type' => 'danger', 'description' => '<p>Please correct the following:</p><ul><li>' . implode( '</li><li>', array_map( 'esc_html', $errors ) ) . '</li></ul>' ] );
+
+  $html.= '<div class="donman-upgrade-date-columns">';
+  for( $i = 1; $i <= 3; $i++ ){
+    $date = isset( $posted[ 'pickupdate' . $i ] )? (string) $posted[ 'pickupdate' . $i ] : '';
+    $time = isset( $posted[ 'pickuptime' . $i ] )? (string) $posted[ 'pickuptime' . $i ] : '';
+
+    $html.= '<div class="donman-upgrade-date">';
+    $html.= '<label class="donman-upgrade-date-label" for="pickupdate' . $i . '">Pick up date ' . $i . '</label>';
+    $html.= '<input type="text" name="donor[pickupdate' . $i . ']" id="pickupdate' . $i . '" class="date" gldp-id="gldatepicker' . $i . '" value="' . esc_attr( $date ) . '" placeholder="Choose a date" autocomplete="off">';
+    $html.= '<div class="donman-upgrade-calendar"><div gldp-el="gldatepicker' . $i . '" style="width: 300px; height: 250px;"></div></div>';
+    foreach( $times as $key => $option ){
+      $html.= '<label class="donman-upgrade-time"><input type="radio" name="donor[pickuptime' . $i . ']" value="' . esc_attr( $option['name'] ) . '"' . checked( $time, $option['name'], false ) . '> ' . esc_html( $option['name'] ) . '</label>';
+    }
+    $html.= '</div>';
+  }
+  $html.= '</div></div>';
 
   return $html;
 }

@@ -48,6 +48,8 @@ class CHHJDonationRouter extends DonationRouter{
 
         // $special_instructions = pick updates and $donation['pickup_address']
         $special_instructions = "\n\n# PREFERRED PICK UP DATES\n" . implode( "\n", $pickup_dates ) . $pickup_address;
+        if( ! empty( $donation['followup_note'] ) )
+          $special_instructions = "# FOLLOW-UP LEAD\n" . $donation['followup_note'] . $special_instructions;
 
         /*
         $args = array(
