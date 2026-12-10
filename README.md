@@ -5,13 +5,19 @@
 **Requires at least:** 6.5.0 \
 **Tested up to:** 6.8.3 \
 **Requires PHP:** 8.1 \
-**Stable tag:** 5.13.3 \
+**Stable tag:** 5.14.0 \
 **License:** GPLv2 or later \
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 ## Changelog
+
+### 5.14.0
+
+* Priority upgrade page (orphan follow-up email): when any of the donor's original pickup dates is earlier than the partner could now schedule, the page asks for three new dates and times with the donation form's date picker, and the partner gets only the new ones. Donors confirming days after their dates had passed sent partners leads with dates in the past (1-800-GOT-JUNK flagged two on 2026-12-10). The original dates are kept in `_priority_upgraded_from_pickup_times`.
+* Partners are told when a donation is a follow-up lead: a "FOLLOW-UP LEAD" line in the notification email and at the top of the 1-800-GOT-JUNK and College Hunks API notes, e.g. "Originally submitted November 30; the donor chose 1-800-GOT-JUNK? on December 8 from our follow-up email."
+* The donation form's date picker settings are now shared (`enqueues\get_pickup_date_settings()`, `enqueues\enqueue_datepicker()`). No change to the form.
 
 ### 5.13.3
 

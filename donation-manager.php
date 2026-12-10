@@ -7,7 +7,7 @@
  * Author URI:      https://mwender.com
  * Text Domain:     donation-manager
  * Domain Path:     /languages
- * Version:         5.13.3
+ * Version:         5.14.0
  *
  * @package         DonationManager
  */
