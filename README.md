@@ -5,13 +5,18 @@
 **Requires at least:** 6.5.0 \
 **Tested up to:** 6.8.3 \
 **Requires PHP:** 8.1 \
-**Stable tag:** 5.14.0 \
+**Stable tag:** 5.14.1 \
 **License:** GPLv2 or later \
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 ## Changelog
+
+### 5.14.1
+
+* Compiled templates (`lib/templates/compiled/`) are no longer tracked: each site builds its own from the `.hbs` files. Recompiled copies left production's Composer checkout dirty, which stopped the 5.14.0 deploy from updating the plugin.
+* Removed the MailHog workarounds that shortened email subjects to 40 characters and swapped the donor confirmation's subject on local `.test` sites. Local copies use Mailpit, which shows full subjects. No change on production.
 
 ### 5.14.0
 
