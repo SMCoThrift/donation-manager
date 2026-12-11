@@ -40,6 +40,8 @@ There's no JavaScript build. Grunt was dropped in August 2026; what it did is no
 
 Both need this clone's own `composer install` first; the Bedrock site's Composer copy doesn't include dev packages. The front-end libraries under `lib/components/vendor/` come from `bower install` (gitignored), which production's deploy script also runs.
 
+`lib/templates/compiled/` isn't tracked (since 5.14.1). `render_template()` compiles each `.hbs` into it whenever the source is newer, on every site. Tracked copies used to leave production's Composer checkout dirty, and the 5.14.0 deploy's `composer install` refused to update the plugin ("has uncommitted changes"). Don't commit compiled templates again.
+
 ## Releasing a new version
 
 `main` is protected: every change reaches it through a pull request (0 approvals required, since the maintainer can't approve their own PRs). Don't push to `main` directly, not even the release docs commit. GitHub lets the owner's account bypass the rule, but the point is to keep every change in a PR.

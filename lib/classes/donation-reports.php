@@ -701,17 +701,6 @@ class DMReports {
         $headers[] = 'CC: misty@pickupmydonation.com';
 
         $subject = $human_month . ' Donation Report - PickUpMyDonation.com';
-        /**
-         * MailHog miss-encodes the subject line (i.e. you get "=?us-ascii?Q?" with no
-         * subject showing). Reducing the strlen below 40 chars so we see it during
-         * local development.
-         *
-         * Ref: https://github.com/mailhog/MailHog/issues/282
-         */
-        if( DONMAN_DEV_ENV ){
-	        if( 40 < strlen( $subject ) )
-	        	$subject = substr( $subject, 0, 37 ) . '...';
-        }
 
         $donation_word = ( 1 < $args['donation_count'] )? 'donations' : 'donation';
 
@@ -829,17 +818,6 @@ class DMReports {
         $html = DonationManager\templates\render_template( 'email.monthly-donor-report', $hbs_vars );
 
         $subject = $human_month . ' Donation Report - PickUpMyDonation.com';
-        /**
-         * MailHog miss-encodes the subject line (i.e. you get "=?us-ascii?Q?" with no
-         * subject showing). Reducing the strlen below 40 chars so we see it during
-         * local development.
-         *
-         * Ref: https://github.com/mailhog/MailHog/issues/282
-         */
-        if( DONMAN_DEV_ENV ){
-	        if( 40 < strlen( $subject ) )
-	        	$subject = substr( $subject, 0, 37 ) . '...';
-        }
 
 
         $status = wp_mail( $args['email_address'], $subject, $html, $headers );

@@ -226,8 +226,7 @@ function send_email( $type = '' ){
           $html = render_template( 'email.donor-confirmation', $hbs_vars );
 
           $recipients = array( $donor['address']['name']['first'] . ' ' . $donor['address']['name']['last'] . ' <' . $donor['email'] . '>' );
-          // On localhost with Mailhog, long subject lines result in double encodeing with `=?us-ascii?Q?` getting added to subject.
-          $subject = ( DONMAN_DEV_ENV )? 'Thank You For Your Donation' : 'Thank You for Donating to ' . $organization_name ;
+          $subject = 'Thank You for Donating to ' . $organization_name;
           //uber_log('🔔 👉 Sending Trans Dept email with subject = ' . $subject );
 
           // Set Reply-To the Transportation Department
@@ -477,18 +476,6 @@ function send_email( $type = '' ){
     add_filter( 'wp_mail_content_type', __NAMESPACE__ . '\\return_content_type' );
 
     $subject = html_entity_decode( $subject, ENT_COMPAT, 'UTF-8' );
-
-    /**
-     * MailHog miss-encodes the subject line (i.e. you get "=?us-ascii?Q?" with no
-     * subject showing). Reducing the strlen below 40 chars so we see it during
-     * local development.
-     *
-     * Ref: https://github.com/mailhog/MailHog/issues/282
-     */
-    if( DONMAN_DEV_ENV ){
-      if( 40 < strlen( $subject ) )
-        $subject = substr( $subject, 0, 37 ) . '...';
-    }
 
     if( true == $orphaned_donation && 'trans_dept_notification' == $type ){
 

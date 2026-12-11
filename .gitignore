@@ -14,3 +14,7 @@ stats.json
 lib/kml/
 .idea/
 languages/
+# Compiled Handlebars templates. render_template() builds them on
+# each site from the .hbs files, so tracked copies left the deployed
+# checkout dirty and blocked composer install.
+lib/templates/compiled/
