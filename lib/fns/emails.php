@@ -344,6 +344,12 @@ function send_email( $type = '' ){
             $orphaned_donation_note = get_template_part( $template );
           }
 
+          // Follow-up leads (priority upgrades from the orphan follow-up
+          // email) say so in the subject. At the end, so filters on the
+          // usual start of the subject still match.
+          if( ! empty( $donor['followup_note'] ) )
+            $subject.= ' (Follow-up Lead)';
+
           // Record Orphaned Donation for By-Pass links
           if( isset( $donor['orphan_provider_id'] ) && is_numeric( $donor['orphan_provider_id'] ) ){
             add_orphaned_donation( [ 'contact_id' => $donor['orphan_provider_id'], 'donation_id' => $donor['ID'] ] );
