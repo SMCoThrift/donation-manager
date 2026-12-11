@@ -5,6 +5,8 @@ use function DonationManager\organizations\{get_priority_organizations,is_priori
 use function DonationManager\donations\{get_donation_zip_code,get_donation_data};
 use function DonationManager\templates\{render_template};
 use function DonationManager\emails\{send_email};
+use function DonationManager\donations\{get_donation_receipt};
+use function DonationManager\enqueues\{get_pickup_date_settings};
 
 /**
  * Follow-up email to orphaned donors who turned down fee-based pickup, and
@@ -20,6 +22,11 @@ use function DonationManager\emails\{send_email};
  * confirm (email scanners open every link, so the click alone mustn't do
  * anything). Confirming moves the same donation to the partner and sends it
  * the normal way: no second donation is created.
+ *
+ * Donors often confirm days later, after the dates they first chose. So
+ * when any of those dates is earlier than the partner could now schedule,
+ * the page asks for three new ones, and the partner gets only those. The
+ * partner is also told it's a follow-up lead (get_followup_note()).
  */
 
 const CACHE_GROUP = 'donman_orphan_followup';
@@ -41,6 +48,13 @@ const UPGRADED_META = '_priority_upgraded_at';
 const SOURCE_META = '_priority_upgrade_source';
 const FROM_ORG_META = '_priority_upgraded_from_org';
 const FROM_TRANS_DEPT_META = '_priority_upgraded_from_trans_dept';
+const FROM_PICKUP_TIMES_META = '_priority_upgraded_from_pickup_times';
+
+/**
+ * ACF keys of the donation's `pickup_times` repeater and its sub field.
+ */
+const PICKUP_TIMES_FIELD = 'field_629f71a3c64d7';
+const PICK_UP_TIME_FIELD = 'field_629f71b4c64d8';
 
 /**
  * @return bool Whether the follow-up email is on.
@@ -276,16 +290,19 @@ function sweep(){
 /**
  * Moves a donation to a priority partner and sends it to them.
  *
- * The donation keeps its ID, items and pickup dates; its organization and
- * trans dept become the partner's, and it's marked priority and fee-based.
- * Then the partner gets it as a new donation (email and/or API) and the
- * donor gets a confirmation. stats\refresh_recent() recounts its day.
+ * The donation keeps its ID and items; its organization and trans dept
+ * become the partner's, and it's marked priority and fee-based. New pickup
+ * dates, when given, replace the original ones (kept in
+ * FROM_PICKUP_TIMES_META). Then the partner gets it as a new donation
+ * (email and/or API) and the donor gets a confirmation.
+ * stats\refresh_recent() recounts its day.
  *
- * @param int   $donation_id The donation ID.
- * @param array $partner     `id` and `trans_dept_id`.
+ * @param int        $donation_id The donation ID.
+ * @param array      $partner     `id` and `trans_dept_id`.
+ * @param array|null $dates       New pickup dates from check_pickup_dates(), or null to keep the original ones.
  * @return true|\WP_Error
  */
-function upgrade_donation( $donation_id, $partner ){
+function upgrade_donation( $donation_id, $partner, $dates = null ){
   if( get_post_meta( $donation_id, UPGRADED_META, true ) )
     return new \WP_Error( 'upgraded', 'This donation has already been sent to a priority partner.' );
   if( ! in_array( (int) $partner['id'], wp_list_pluck( get_partners( $donation_id ), 'id' ) ) )
@@ -305,17 +322,34 @@ function upgrade_donation( $donation_id, $partner ){
   update_post_meta( $donation_id, SOURCE_META, 'orphan-followup' );
   update_post_meta( $donation_id, UPGRADED_META, current_time( 'mysql' ) );
 
+  $update = [ 'ID' => $donation_id ];
   if( 0 !== strpos( $post->post_title, 'PRIORITY - ' ) )
-    wp_update_post( [ 'ID' => $donation_id, 'post_title' => 'PRIORITY - ' . $post->post_title ] );
+    $update['post_title'] = 'PRIORITY - ' . $post->post_title;
+
+  // The saved receipt (post_content) lists the pickup dates, so new dates
+  // mean a new receipt. It doesn't name the organization, so otherwise the
+  // saved one still applies.
+  $receipt = $post->post_content;
+  if( $dates ){
+    update_post_meta( $donation_id, FROM_PICKUP_TIMES_META, wp_list_pluck( (array) get_field( 'pickup_times', $donation_id ), 'pick_up_time' ) );
+    $rows = [];
+    foreach( $dates as $date )
+      $rows[] = [ PICK_UP_TIME_FIELD => $date['date'] . ' ' . $date['time'] ];
+    update_field( PICKUP_TIMES_FIELD, $rows, $donation_id );
+
+    // The donor gets this receipt too, so it leaves out the partner's note.
+    $update['post_content'] = $receipt = get_donation_receipt( array_merge( get_donation_data( get_post( $donation_id ) ), [ 'followup_note' => '' ] ) );
+  }
+  if( 1 < count( $update ) )
+    wp_update_post( $update );
 
   // send_email() reads the donation from the session, as at the end of the
-  // donation form. The receipt doesn't name the organization, so the saved
-  // one still applies.
+  // donation form.
   $had_session = isset( $_SESSION );
   $session = $had_session? $_SESSION : null;
   $_SESSION = [
     'donor'           => get_donation_data( get_post( $donation_id ) ),
-    'donationreceipt' => $post->post_content,
+    'donationreceipt' => $receipt,
   ];
   send_email( 'trans_dept_notification' );
   send_email( 'donor_confirmation' );
@@ -331,6 +365,10 @@ function upgrade_donation( $donation_id, $partner ){
 /**
  * Handles the Confirm button on the [priority-upgrade] page, then redirects
  * back to the page, which now shows the result.
+ *
+ * When the page asked for new pickup dates and they don't check out, it
+ * doesn't redirect: the page shows the form again with the donor's entries
+ * and get_date_errors().
  */
 function handle_confirm(){
   if( 'POST' != $_SERVER['REQUEST_METHOD'] || ! isset( $_POST['donman_priority_upgrade'] ) )
@@ -341,7 +379,17 @@ function handle_confirm(){
   if( is_wp_error( $link ) )
     return;
 
-  $result = upgrade_donation( $link['donation']->ID, $link['partner'] );
+  $dates = null;
+  if( ! get_post_meta( $link['donation']->ID, UPGRADED_META, true ) && needs_new_dates( $link['donation']->ID, $link['partner']['id'] ) ){
+    $posted = ( isset( $_POST['donor'] ) && is_array( $_POST['donor'] ) )? wp_unslash( $_POST['donor'] ) : [];
+    $dates = check_pickup_dates( $posted, $link['partner']['id'] );
+    if( is_wp_error( $dates ) ){
+      $GLOBALS['donman_upgrade_date_errors'] = $dates->get_error_messages();
+      return;
+    }
+  }
+
+  $result = upgrade_donation( $link['donation']->ID, $link['partner'], $dates );
   $query = $args;
   if( is_wp_error( $result ) )
     $query['error'] = $result->get_error_code();
@@ -350,6 +398,132 @@ function handle_confirm(){
   exit;
 }
 add_action( 'template_redirect', __NAMESPACE__ . '\\handle_confirm' );
+
+/**
+ * @return string[] Why the new pickup dates posted to the upgrade page
+ *                  weren't accepted. Empty when they were, or none were posted.
+ */
+function get_date_errors(){
+  return isset( $GLOBALS['donman_upgrade_date_errors'] )? (array) $GLOBALS['donman_upgrade_date_errors'] : [];
+}
+
+/**
+ * A donation's pickup dates, from its `pickup_times` field. Unused rows
+ * (`---`) are left out.
+ *
+ * @param int $donation_id The donation ID.
+ * @return array Up to three [ 'date' => 'MM/DD/YYYY', 'time' => string, 'day' => \DateTime|null ].
+ */
+function get_pickup_dates( $donation_id ){
+  $dates = [];
+  foreach( (array) get_field( 'pickup_times', $donation_id ) as $row ){
+    $parts = explode( ' ', (string) ( isset( $row['pick_up_time'] )? $row['pick_up_time'] : '' ), 2 );
+    if( 2 != count( $parts ) )
+      continue;
+    $dates[] = [ 'date' => $parts[0], 'time' => $parts[1], 'day' => parse_date( $parts[0] ) ];
+  }
+  return $dates;
+}
+
+/**
+ * @param string $date MM/DD/YYYY.
+ * @return \DateTime|null Midnight that day, or null if it isn't a real date.
+ */
+function parse_date( $date ){
+  if( ! preg_match( '#^(\d{2})/(\d{2})/(\d{4})$#', (string) $date, $m ) || ! checkdate( (int) $m[1], (int) $m[2], (int) $m[3] ) )
+    return null;
+  $day = new \DateTime();
+  $day->setDate( (int) $m[3], (int) $m[1], (int) $m[2] );
+  $day->setTime( 0, 0 );
+  return $day;
+}
+
+/**
+ * Whether the donor has to choose new pickup dates before the donation goes
+ * to the partner: any of the original three is missing, or earlier than the
+ * first date the partner's date picker offers today (see
+ * enqueues\get_pickup_date_settings()), which is usually two days out.
+ *
+ * @param int $donation_id The donation ID.
+ * @param int $org_id      The partner's organization ID.
+ * @return bool
+ */
+function needs_new_dates( $donation_id, $org_id ){
+  $dates = get_pickup_dates( $donation_id );
+  if( 3 > count( $dates ) )
+    return true;
+
+  $settings = get_pickup_date_settings( $org_id );
+  foreach( $dates as $date ){
+    if( ! $date['day'] || $date['day'] < $settings['min'] )
+      return true;
+  }
+  return false;
+}
+
+/**
+ * Checks the new pickup dates posted to the upgrade page, as the donation
+ * form does: three different dates, each with a time. Each must also be one
+ * the date picker offers: from its first date to its last, on one of the
+ * partner's pickup days.
+ *
+ * @param array $posted `pickupdate1`-`pickupdate3` and `pickuptime1`-`pickuptime3`.
+ * @param int   $org_id The partner's organization ID.
+ * @return array|\WP_Error Three [ 'date', 'time' ], or the problems.
+ */
+function check_pickup_dates( $posted, $org_id ){
+  $settings = get_pickup_date_settings( $org_id );
+  $times = wp_list_pluck( \DonationManager\organizations\get_pickuptimes( $org_id ), 'name' );
+  $errors = new \WP_Error();
+  $dates = [];
+
+  for( $i = 1; $i <= 3; $i++ ){
+    $date = trim( (string) ( isset( $posted[ 'pickupdate' . $i ] )? $posted[ 'pickupdate' . $i ] : '' ) );
+    $time = trim( (string) ( isset( $posted[ 'pickuptime' . $i ] )? $posted[ 'pickuptime' . $i ] : '' ) );
+    $label = 'Pick up date ' . $i;
+    $day = parse_date( $date );
+
+    if( '' === $date ){
+      $errors->add( 'date' . $i, 'Please choose pick up date ' . $i . '.' );
+    } else if( ! $day ){
+      $errors->add( 'date' . $i, $label . ' must be a date in the format MM/DD/YYYY.' );
+    } else if( $day < $settings['min'] || $day > $settings['max'] || ! in_array( (int) $day->format( 'w' ), $settings['dow'] ) ){
+      $errors->add( 'date' . $i, $label . ' isn\'t available. Please choose one of the dates the calendar offers.' );
+    } else if( in_array( $date, wp_list_pluck( $dates, 'date' ) ) ){
+      $errors->add( 'date' . $i, $label . ' matches another date. Please choose three different dates.' );
+    }
+
+    if( '' === $time || ( $times && ! in_array( $time, $times ) ) )
+      $errors->add( 'date' . $i, 'Please choose a time for pick up date ' . $i . '.' );
+
+    $dates[] = [ 'date' => $date, 'time' => $time ];
+  }
+
+  return $errors->has_errors()? $errors : $dates;
+}
+
+/**
+ * The note that tells a partner a donation is a follow-up lead, e.g.
+ * "Originally submitted November 30; the donor chose 1-800-GOT-JUNK? on
+ * December 8 from our follow-up email." Partners see it in their email and
+ * API notes.
+ *
+ * @param int $donation_id The donation ID.
+ * @return string Empty unless the donation was upgraded from the follow-up email.
+ */
+function get_followup_note( $donation_id ){
+  $upgraded = get_post_meta( $donation_id, UPGRADED_META, true );
+  if( ! $upgraded || 'orphan-followup' != get_post_meta( $donation_id, SOURCE_META, true ) )
+    return '';
+
+  $submitted = get_post_field( 'post_date', $donation_id );
+  $format = ( mysql2date( 'Y', $submitted ) == mysql2date( 'Y', $upgraded ) )? 'F j' : 'F j, Y';
+  $note = 'Originally submitted ' . mysql2date( $format, $submitted ) . '; the donor chose ' . get_the_title( (int) get_post_meta( $donation_id, 'organization', true ) ) . ' on ' . mysql2date( 'F j', $upgraded ) . ' from our follow-up email.';
+  if( get_post_meta( $donation_id, FROM_PICKUP_TIMES_META, true ) )
+    $note.= ' Their original pickup dates were no longer available, so they chose the new dates listed here.';
+
+  return $note;
+}
 
 /**
  * Lets Donations → All Donations list only upgraded donations

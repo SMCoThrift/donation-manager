@@ -149,6 +149,49 @@ body.donman-priority-upgrade .elementor-location-single .elementor-widget-theme-
   margin: 0;
 }
 
+/* New pickup dates, when the original ones are no longer available. */
+.donman-upgrade-dates {
+  margin-bottom: 24px;
+  padding: 20px 24px;
+  border-radius: 6px;
+  background: var(--donman-upgrade-card);
+}
+
+.donman-upgrade-dates h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.donman-upgrade-date-columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.donman-upgrade-date-label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.donman-upgrade-date input.date {
+  width: 100%;
+  background: #fff;
+  cursor: pointer;
+}
+
+/* The date picker opens over the page from here (glDatePicker.pmd.css). */
+.donman-upgrade-calendar {
+  position: relative;
+}
+
+.donman-upgrade-time {
+  display: block;
+  margin-top: 6px;
+  font-weight: normal;
+}
+
 .donman-upgrade-muted {
   color: var(--donman-upgrade-muted);
   font-size: 14px;
@@ -210,6 +253,10 @@ body.donman-priority-upgrade .elementor-location-single .elementor-widget-theme-
 
   .donman-upgrade-summary dd {
     margin-bottom: 10px;
+  }
+
+  .donman-upgrade-date-columns {
+    grid-template-columns: 1fr;
   }
 
   .donman-upgrade-panel {

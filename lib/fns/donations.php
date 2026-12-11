@@ -212,6 +212,7 @@ function get_donation_receipt( $donation = array(), $click_to_claim = false ){
     'preferred_code' => $donation['preferred_code'],
     'reason' => $donation['reason'],
     'click_to_claim' => $click_to_claim,
+    'followup_note' => ( isset( $donation['followup_note'] ) )? $donation['followup_note'] : '',
   ];
 
   if( ! empty( $donation['pickupdate1'] ) ){
@@ -347,6 +348,7 @@ function get_donation_data( $donation ) {
       'pickuplocation'          => get_post_meta( $donation->ID, 'pickuplocation', true ),
       'screening_questions'     => get_post_meta( $donation->ID, 'screening_questions', true ) ?: [],
       'fee_based'               => $fee_based,
+      'followup_note'           => \DonationManager\orphanfollowup\get_followup_note( $donation->ID ),
     ],
     $pickup_data,
     $different_pickup_address === 'Yes' ? [ 'pickup_address' => $pickup_address ] : []

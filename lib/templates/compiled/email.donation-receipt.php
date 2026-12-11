@@ -30,7 +30,8 @@ use \LightnCandy\SafeString as SafeString;use \LightnCandy\Runtime as LR;return 
     );
     
     $inary=is_array($in);
-    return '<strong>DONATION ID:</strong> '.htmlspecialchars((string)(($inary && isset($in['id'])) ? $in['id'] : null), ENT_QUOTES, 'UTF-8').'<br><br>
+    return ''.((LR::ifvar($cx, (($inary && isset($in['followup_note'])) ? $in['followup_note'] : null), false)) ? '<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;margin:0 0 16px;"><tr><td bgcolor="#fff1e3" style="background:#fff1e3;border:2px solid #f68428;border-left:8px solid #f68428;padding:14px 16px;font-family:Ubuntu, Helvetica, Arial, sans-serif;color:#000000;"><div style="font-size:16px;line-height:22px;font-weight:700;color:#c2560a;text-transform:uppercase;letter-spacing:0.5px;">Follow-up lead</div><div style="font-size:15px;line-height:22px;padding-top:4px;">'.htmlspecialchars((string)(($inary && isset($in['followup_note'])) ? $in['followup_note'] : null), ENT_QUOTES, 'UTF-8').'</div></td></tr></table>
+' : '').'<strong>DONATION ID:</strong> '.htmlspecialchars((string)(($inary && isset($in['id'])) ? $in['id'] : null), ENT_QUOTES, 'UTF-8').'<br><br>
 
 <strong>DONOR INFORMATION:</strong><br>
 '.(($inary && isset($in['donor_info'])) ? $in['donor_info'] : null).'<br><br>
