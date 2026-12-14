@@ -56,6 +56,16 @@ if( isset( $_POST['donor']['options'] ) ) {
           $_SESSION['donor']['items'][$term_id] = $option['field_value'];
       }
     }
+    /**
+     * Item partners (e.g. a clothing-only provider) pick up items we
+     * otherwise don't, in their orphan zips. Those donations go on to the
+     * screening questions instead of the "no pick up" message.
+     */
+    if( false == $pickup && DonationManager\itempartners\get_donor_partners( $_SESSION['donor'] ) ){
+      $pickup = true;
+      $_SESSION['donor']['form'] = 'screening-questions';
+    }
+
     $_SESSION['donor']['description'] = strip_tags( $_POST['donor']['description'] );
     //if( DONMAN_DEV_ENV )
       //uber_log( '🔔 Donation Descripton = ' . $_SESSION['donor']['description'] );
