@@ -75,7 +75,9 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
             'date'     => get_post_field( 'post_date', $id ),
             'zip'      => DonationManager\donations\get_donation_zip_code( $id ),
             'email'    => get_field( 'donor_email', $id ),
-            'partners' => implode( ', ', wp_list_pluck( get_partners( $id ), 'name' ) ) ?: '(none: skipped)',
+            'partners' => ( '1' === (string) get_post_meta( $id, DonationManager\itempartners\ONLY_META, true ) )
+              ? '(item partner only: skipped)'
+              : ( implode( ', ', wp_list_pluck( get_partners( $id ), 'name' ) ) ?: '(none: skipped)' ),
           ];
         }
         if ( ! $items ) {
@@ -83,7 +85,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
           return;
         }
         WP_CLI\Utils\format_items( 'table', $items, [ 'ID', 'date', 'zip', 'email', 'partners' ] );
-        WP_CLI::line( count( $items ) . ' due, ' . count( array_filter( wp_list_pluck( $items, 'partners' ), function( $p ){ return '(none: skipped)' != $p; } ) ) . ' would be emailed.' . ( is_enabled() ? '' : ' (The follow-up is off.)' ) );
+        WP_CLI::line( count( $items ) . ' due, ' . count( array_filter( wp_list_pluck( $items, 'partners' ), function( $p ){ return ! preg_match( '/skipped\)$/', $p ); } ) ) . ' would be emailed.' . ( is_enabled() ? '' : ' (The follow-up is off.)' ) );
         return;
       }
 
@@ -96,10 +98,11 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
       $results = sweep();
       $counts = array_count_values( $results );
       $failed = array_keys( $results, 'mail-failed' );
-      WP_CLI::line( sprintf( '%s Sent %d, no partner %d, no email %d, failed %d%s.',
+      WP_CLI::line( sprintf( '%s Sent %d, no partner %d, item partner only %d, no email %d, failed %d%s.',
         $stamp,
         isset( $counts['sent'] ) ? $counts['sent'] : 0,
         isset( $counts['no-partner'] ) ? $counts['no-partner'] : 0,
+        isset( $counts['item-partner-only'] ) ? $counts['item-partner-only'] : 0,
         isset( $counts['no-email'] ) ? $counts['no-email'] : 0,
         count( $failed ),
         $failed ? ' (#' . implode( ', #', $failed ) . ', retried next run)' : ''

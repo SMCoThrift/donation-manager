@@ -31,6 +31,12 @@ update_option("active_plugins", $active);
 ```
 (Reverse the `array_map` condition, and drop `"donation-manager"` from the overrides array, to switch back to VCS.)
 
+## Item-only partners
+
+An Organization with **Item-Only Partner** on (Organization Options) picks up only its own Donation Options, such as clothing, in a list of orphan zips, without becoming the partner for those zips. Good Steward (clothing, 272 NC/SC orphan zips) was the first, in 5.15.0. The code is `lib/fns/itempartners.php`. Requests go to the Organization's transportation department contact, and donations record the Organization's ID in `_item_partner` (and `_item_partner_only` when its items were all the donation had), which the "Item Partner Requests" Dashboard widget counts.
+
+**Why the zips are a list on the Organization, not Pickup Codes (decided with Michael, 2026-12-14):** Pickup Codes on the Organization's transportation department would make it *the* partner for those zips. They'd stop being orphan zips, and it would show up in the organization picker. Using Pickup Codes means changing every "who serves this zip" lookup to skip item-only partners: `get_organizations()`, `get_priority_organizations()`, the partner portal's code-availability check (`user-dashboard.php`), the REST zip lookup (`api.rest.php`), and the donor report. The list costs about the same as a Pickup Code lookup (about 7 ms warm, against about 10 ms) and runs only for orphaned donations. Revisit this if an item-only partner ever needs thousands of zips: a textarea is clumsy to edit at that size, and the zip reassignment script only works on Pickup Codes.
+
 ## Build tooling
 
 There's no JavaScript build. Grunt was dropped in August 2026; what it did is now two Composer scripts:

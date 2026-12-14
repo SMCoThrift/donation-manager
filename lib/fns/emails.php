@@ -9,6 +9,7 @@ use function DonationManager\orphanedproviders\{get_orphaned_provider_contact,ge
 use function DonationManager\organizations\{is_orphaned_donation,get_organizations,is_priority};
 use function DonationManager\analytics\{record_priority_partner,delivery};
 use function DonationManager\donations\{get_donation_routing_method,add_orphaned_donation,get_donation_receipt,get_click_to_claim_link};
+use function DonationManager\itempartners\{get_donor_partners,has_pickup_item,record_partners};
 
 /**
  * Sends an alert email to PMD Admin.
@@ -74,8 +75,14 @@ function send_email( $type = '' ){
       $orphaned_donation = is_orphaned_donation( $donor_trans_dept_id );
     }
 
+    //* ITEM PARTNERS: providers that pick up only certain items (e.g.
+    //* clothing) in these orphan zips. When those are the only items, the
+    //* donation goes to the partner instead of the orphaned donation contacts.
+    $item_partners = ( $orphaned_donation )? get_donor_partners( $donor ) : [];
+    $item_partner_only = $item_partners && ! has_pickup_item( array_keys( $donor['items'] ) );
+
     //* Get ORPHANED DONATION Contacts, LIMIT to 50 inside a `ORPHANED_PICKUP_RADIUS` mile radius
-    if( $orphaned_donation ){
+    if( $orphaned_donation && ! $item_partner_only ){
 
         // PRIORITY PICK UP?
         // Is this donation routing to for-profit/priority pick up providers?
@@ -202,7 +209,11 @@ function send_email( $type = '' ){
             && 0 < count( $tc['orphaned_donation_contacts'] )
           ){
             $template = ( true == $priority )? 'email.donor.priority-donation-note' : 'email.donor.orphaned-donation-note';
-            $orphaned_donation_note = get_template_part( $template, array( 'total_notified' => count( $tc['orphaned_donation_contacts'] ) ) );
+            $orphaned_donation_note = get_template_part( $template, array( 'total_notified' => count( $tc['orphaned_donation_contacts'] ) + count( $item_partners ) ) );
+          } else if( $item_partner_only ){
+            $orphaned_donation_note = get_template_part( 'email.donor.item-partner-note', [
+              'partner_names' => esc_html( implode( ' and ', wp_list_pluck( $item_partners, 'name' ) ) ),
+            ] );
           }
 
           // Handlebars Email Template
@@ -349,6 +360,9 @@ function send_email( $type = '' ){
           if( ! empty( $donor['followup_note'] ) )
             $subject.= ' (Follow-up Lead)';
 
+          if( $item_partner_only )
+            $subject = 'Donation Pick Up Requested by ' . $donor['address']['name']['first'] . ' ' . $donor['address']['name']['last'];
+
           // Record Orphaned Donation for By-Pass links
           if( isset( $donor['orphan_provider_id'] ) && is_numeric( $donor['orphan_provider_id'] ) ){
             add_orphaned_donation( [ 'contact_id' => $donor['orphan_provider_id'], 'donation_id' => $donor['ID'] ] );
@@ -423,6 +437,40 @@ function send_email( $type = '' ){
             foreach( $priority_recipients as $priority_recipient_email ){
               $discrete_html_emails[$priority_recipient_email] = render_template( 'email.trans-dept-notification', $hbs_vars );
             }
+          }
+
+          /**
+           * Item partners get their own copy, with a note saying which of
+           * the donor's items they're being sent for.
+           */
+          if( $item_partners ){
+            $partner_items = [];
+            $other_items = [];
+            foreach( $donor['items'] as $term_id => $item_name ){
+              $is_partner_item = false;
+              foreach( $item_partners as $partner ){
+                if( in_array( (int) $term_id, $partner['items'], true ) )
+                  $is_partner_item = true;
+              }
+              $item_name = html_entity_decode( $item_name, ENT_QUOTES, 'UTF-8' );
+              if( $is_partner_item ){
+                $partner_items[] = $item_name;
+              } else {
+                $other_items[] = $item_name;
+              }
+            }
+            $hbs_vars['donationreceipt'] = get_donation_receipt( $donor );
+            $hbs_vars['click_to_claim'] = false;
+            $hbs_vars['orphaned_donation_note'] = get_template_part( 'email.trans-dept.item-partner-note', [
+              'items'       => esc_html( implode( ', ', $partner_items ) ),
+              'other_items' => ( $other_items )? '<br><br>The donor also listed other items (' . esc_html( implode( ', ', $other_items ) ) . '). We\'ve sent the request to other organizations in the area for those, so please contact the donor about the items you pick up.' : '',
+            ] );
+            foreach( $item_partners as $partner ){
+              foreach( $partner['emails'] as $partner_email )
+                $discrete_html_emails[$partner_email] = render_template( 'email.trans-dept-notification', $hbs_vars );
+            }
+            if( isset( $donor['ID'] ) )
+              record_partners( $donor['ID'], $item_partners, $item_partner_only );
           }
 
           // Set Reply-To our donor
