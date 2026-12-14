@@ -4,13 +4,18 @@ Tags: donations, CPT
 Requires at least: 6.5.0
 Tested up to: 6.8.3
 Requires PHP: 8.1
-Stable tag: 5.14.1
+Stable tag: 5.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 == Changelog ==
+
+= 5.15.0 =
+* Item-only partners: an Organization with Item-Only Partner on (Organization Options) picks up only its own Donation Options, such as clothing, in a list of orphan zips, without becoming the partner for them. In those zips, a donation with only its items goes on past the "no pick up" message and is sent to that Organization instead of the orphaned donation contacts. A donation that also has items we pick up goes to the orphaned donation contacts as usual, and the Organization gets a copy that names its items. Expedited (priority) requests are unchanged. Set up first for Good Steward (clothing).
+* The donor's confirmation names the item-only partner, and the orphan follow-up email skips donations that went only to one (logged as "item partner only").
+* New "Item Partner Requests" Dashboard widget: requests sent to each item-only partner for the last 30 days, this month, last month and all time, and how many had only its items. Each partner links to its donations.
 
 = 5.14.1 =
 * Compiled templates (`lib/templates/compiled/`) are no longer tracked: each site builds its own from the `.hbs` files. Recompiled copies left production's Composer checkout dirty, which stopped the 5.14.0 deploy from updating the plugin.
