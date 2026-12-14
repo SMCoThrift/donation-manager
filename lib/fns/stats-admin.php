@@ -4,6 +4,7 @@ namespace DonationManager\stats\admin;
 use const DonationManager\stats\PARTNERS;
 use function DonationManager\stats\{get_daily,get_monthly,get_first_month,partner_figures,get_followup_totals,get_followup_launch_date};
 use function DonationManager\orphanfollowup\{is_enabled,get_delay_hours};
+use function DonationManager\itempartners\{get_partners,get_counts};
 
 /**
  * PMD stats in wp-admin: the Dashboard (our widget replaces all the others)
@@ -18,6 +19,7 @@ const PAGE_SLUG = 'donman-stats';
 const CAPABILITY = 'activate_plugins';
 const WIDGET_ID = 'donman_stats';
 const FOLLOWUP_WIDGET_ID = 'donman_orphan_followup_stats';
+const ITEM_PARTNER_WIDGET_ID = 'donman_item_partner_stats';
 
 /**
  * Chartable series for the Stats page, keyed by the `chart` query arg.
@@ -398,6 +400,8 @@ function dashboard_setup(){
   if( current_user_can( CAPABILITY ) ){
     wp_add_dashboard_widget( WIDGET_ID, 'PickUpMyDonation.com Stats', __NAMESPACE__ . '\\render_widget' );
     wp_add_dashboard_widget( FOLLOWUP_WIDGET_ID, 'Orphaned Donation Stats', __NAMESPACE__ . '\\render_followup_widget', null, null, 'side' );
+    if( get_partners() || get_counts( '2000-01-01', current_time( 'Y-m-d' ) ) )
+      wp_add_dashboard_widget( ITEM_PARTNER_WIDGET_ID, 'Item Partner Requests', __NAMESPACE__ . '\\render_item_partner_widget', null, null, 'side' );
   }
 }
 add_action( 'wp_dashboard_setup', __NAMESPACE__ . '\\dashboard_setup', PHP_INT_MAX );
@@ -410,7 +414,7 @@ add_action( 'wp_dashboard_setup', __NAMESPACE__ . '\\dashboard_setup', PHP_INT_M
  * @return array Column => comma-separated widget IDs.
  */
 function dashboard_order(){
-  return [ 'normal' => WIDGET_ID, 'side' => FOLLOWUP_WIDGET_ID, 'column3' => '', 'column4' => '' ];
+  return [ 'normal' => WIDGET_ID, 'side' => FOLLOWUP_WIDGET_ID . ',' . ITEM_PARTNER_WIDGET_ID, 'column3' => '', 'column4' => '' ];
 }
 add_filter( 'get_user_option_meta-box-order_dashboard', __NAMESPACE__ . '\\dashboard_order' );
 
@@ -540,6 +544,50 @@ function render_followup_widget(){
 
   echo '<p class="description">Orphans here went to the default transportation department after the donor declined fee-based pickup, so this differs from "Orphaned donations" in the main widget. Follow-ups go out ' . (int) get_delay_hours() . ' hours after the donation, only where the zip has a priority partner. Upgrades also count as priority donations in the main stats.</p>';
   echo '<p><a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=donation&donman_upgraded=1' ) ) . '">Upgraded donations →</a> <span class="description">Updated every 15 minutes.</span></p>';
+  echo '</div>';
+}
+
+/**
+ * Renders the Item Partner Requests widget: how many donation requests went
+ * to each item partner (e.g. a clothing-only provider), and how many of
+ * those had only the partner's items.
+ */
+function render_item_partner_widget(){
+  $today = current_time( 'Y-m-d' );
+  $this_month = current_time( 'Y-m' );
+  $last_month = date( 'Y-m', strtotime( $this_month . '-01 -1 month' ) );
+  $columns = [
+    'Last 30 days'                                   => get_counts( date( 'Y-m-d', strtotime( $today . ' -29 days' ) ), $today ),
+    date( 'M Y', strtotime( $this_month . '-01' ) ) => get_counts( $this_month . '-01', $today ),
+    date( 'M Y', strtotime( $last_month . '-01' ) ) => get_counts( $last_month . '-01', date( 'Y-m-t', strtotime( $last_month . '-01' ) ) ),
+    'All time'                                       => get_counts( '2000-01-01', $today ),
+  ];
+
+  // Partners set up now, then any that only have past requests.
+  $names = wp_list_pluck( get_partners(), 'name' );
+  foreach( array_keys( end( $columns ) ) as $name ){
+    if( ! in_array( $name, $names, true ) )
+      $names[] = $name;
+  }
+
+  echo '<div class="donman-stats">';
+  echo '<div class="donman-table-wrap"><table class="widefat striped donman-stats-table donman-followup-table"><thead><tr><th></th>';
+  foreach( array_keys( $columns ) as $label )
+    echo '<th>' . esc_html( $label ) . '</th>';
+  echo '</tr></thead><tbody>';
+  foreach( $names as $name ){
+    $link = admin_url( 'edit.php?post_type=donation&donman_item_partner=' . rawurlencode( $name ) );
+    echo '<tr><th scope="row" class="first"><a href="' . esc_url( $link ) . '">' . esc_html( $name ) . '</a></th>';
+    foreach( $columns as $counts )
+      echo '<td>' . number_format( isset( $counts[ $name ] )? $counts[ $name ]['total'] : 0 ) . '</td>';
+    echo '</tr>';
+    echo '<tr><th scope="row" class="first">&nbsp;&nbsp;– Only their items</th>';
+    foreach( $columns as $counts )
+      echo '<td>' . number_format( isset( $counts[ $name ] )? $counts[ $name ]['only'] : 0 ) . '</td>';
+    echo '</tr>';
+  }
+  echo '</tbody></table></div>';
+  echo '<p class="description">Requests sent to each item partner. "Only their items" requests went to the partner alone; the rest also went to the orphaned donation contacts. Click a partner to see its donations. Set partners up under Donation Manager → General → Item Partners.</p>';
   echo '</div>';
 }
 
