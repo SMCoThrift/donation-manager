@@ -195,9 +195,14 @@ function check_upgrade_link( $args ){
  *
  * @param int         $donation_id The donation ID.
  * @param string|null $to          Send a test copy here instead. Doesn't mark the donation as sent.
- * @return string `sent`, or why not: `no-partner`, `no-email` or `mail-failed`.
+ * @return string `sent`, or why not: `item-partner-only`, `no-partner`, `no-email` or `mail-failed`.
  */
 function send_followup( $donation_id, $to = null ){
+  // Donations that went only to an item partner (e.g. clothing-only) already
+  // have a provider, so they don't get the follow-up.
+  if( '1' === (string) get_post_meta( $donation_id, \DonationManager\itempartners\ONLY_META, true ) )
+    return 'item-partner-only';
+
   $partners = get_partners( $donation_id );
   if( ! $partners )
     return 'no-partner';
@@ -278,7 +283,7 @@ function sweep(){
   $results = [];
   foreach( get_due_donations() as $donation_id ){
     $results[ $donation_id ] = send_followup( $donation_id );
-    if( in_array( $results[ $donation_id ], [ 'no-partner', 'no-email' ] ) )
+    if( in_array( $results[ $donation_id ], [ 'item-partner-only', 'no-partner', 'no-email' ] ) )
       update_post_meta( $donation_id, SKIPPED_META, $results[ $donation_id ] );
   }
 
