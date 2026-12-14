@@ -502,6 +502,72 @@
             ]
         },
         {
+            "key": "field_6a5e1c7d3f010",
+            "label": "Item-Only Partner",
+            "name": "item_partner",
+            "aria-label": "",
+            "type": "group",
+            "instructions": "For a provider that picks up only certain items (for example, clothing) in orphan zips, without being a partner for those zips. Its items are this Organization's Donation Options, and requests go to its Transportation Department contact. In these zips, a donation with only its items goes to this Organization instead of the \"no pick up\" message, and the orphaned donation contacts don't get it. A donation that also has other items goes to the orphaned donation contacts as usual, and this Organization gets a copy. Expedited (priority) requests aren't sent to it.",
+            "required": 0,
+            "conditional_logic": 0,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "layout": "block",
+            "sub_fields": [
+                {
+                    "key": "field_6a5e1c7d3f011",
+                    "label": "Item-Only Partner",
+                    "name": "active",
+                    "aria-label": "",
+                    "type": "true_false",
+                    "instructions": "Don't give this Organization's Transportation Department any Pickup Codes: that would make it a regular partner for those zips.",
+                    "required": 0,
+                    "conditional_logic": 0,
+                    "wrapper": {
+                        "width": "25",
+                        "class": "",
+                        "id": ""
+                    },
+                    "message": "On",
+                    "default_value": 0,
+                    "ui": 0,
+                    "ui_on_text": "",
+                    "ui_off_text": ""
+                },
+                {
+                    "key": "field_6a5e1c7d3f012",
+                    "label": "Zip Codes",
+                    "name": "zip_codes",
+                    "aria-label": "",
+                    "type": "textarea",
+                    "instructions": "The orphan zips it serves, separated by commas, spaces or new lines. Zips that have a partner of their own aren't orphan zips, so they're ignored.",
+                    "required": 0,
+                    "conditional_logic": [
+                        [
+                            {
+                                "field": "field_6a5e1c7d3f011",
+                                "operator": "==",
+                                "value": "1"
+                            }
+                        ]
+                    ],
+                    "wrapper": {
+                        "width": "75",
+                        "class": "",
+                        "id": ""
+                    },
+                    "default_value": "",
+                    "maxlength": "",
+                    "rows": 6,
+                    "placeholder": "",
+                    "new_lines": ""
+                }
+            ]
+        },
+        {
             "key": "field_62ed43d16b5df",
             "label": "Donation Option Descriptions",
             "name": "donation_option_descriptions",
@@ -597,5 +663,5 @@
     "acfe_form": 0,
     "acfe_meta": "",
     "acfe_note": "",
-    "modified": 1727465564
+    "modified": 1797276686
 }

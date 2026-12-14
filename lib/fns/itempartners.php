@@ -1,15 +1,17 @@
 <?php
 
 namespace DonationManager\itempartners;
-use function DonationManager\organizations\{is_orphaned_donation};
+use function DonationManager\organizations\{is_orphaned_donation,get_org_transdepts};
+use function DonationManager\transdepts\{get_trans_dept_contact};
 
 /**
  * Item partners: providers that pick up only certain donation options (for
  * example, clothing) in a list of orphan zips, without being a partner for
  * the zip.
  *
- * They're set under Donation Manager → General → Item Partners. In those
- * zips, for orphaned donations that aren't Expedited (priority) requests:
+ * An Organization becomes one under Organization Options → Item-Only
+ * Partner. In its zips, for orphaned donations that aren't Expedited
+ * (priority) requests:
  *
  * - A donation whose only items are a partner's items (items that are
  *   otherwise marked "no pickup") goes through instead of stopping at the
@@ -19,12 +21,13 @@ use function DonationManager\organizations\{is_orphaned_donation};
  *   donation contacts as usual, and the partner gets a copy.
  *
  * Fee-based pickup on the pick up dates step works as before. A donation
- * that went to a partner keeps one `_item_partner` meta row per partner name
- * (for the Dashboard count), and `_item_partner_only` is `1` when the
+ * that went to a partner keeps one `_item_partner` meta row per partner
+ * Organization ID (for the Dashboard count), and `_item_partner_only` is `1` when the
  * partner's items were all it had: the orphan follow-up email skips those.
  */
 
 const PARTNER_META = '_item_partner';
+const ACTIVE_META = 'item_partner_active';
 const ONLY_META = '_item_partner_only';
 
 /**
@@ -38,9 +41,12 @@ function normalize_zip( $zip ){
 }
 
 /**
- * The item partners that are turned on.
+ * The item-only partners that are turned on: Organizations with Item-Only
+ * Partner on (Organization Options → Item-Only Partner). Their items are the
+ * Organization's Donation Options, and requests go to their Transportation
+ * Department contact (or the Organization's default contact).
  *
- * @return array [ [ 'name', 'emails' => [], 'items' => [ term IDs ], 'zips' => [ zip => true ] ] ].
+ * @return array [ [ 'id', 'name', 'emails' => [], 'items' => [ term IDs ], 'zips' => [ zip => true ] ] ].
  */
 function get_partners(){
   static $partners = null;
@@ -48,27 +54,41 @@ function get_partners(){
     return $partners;
 
   $partners = [];
-  $rows = get_field( 'item_partners', 'option' );
-  if( ! is_array( $rows ) )
-    return $partners;
+  $org_ids = get_posts( [
+    'post_type'   => 'organization',
+    'post_status' => 'publish',
+    'numberposts' => -1,
+    'fields'      => 'ids',
+    'meta_key'    => 'item_partner_active',
+    'meta_value'  => '1',
+  ] );
 
-  foreach( $rows as $row ){
-    if( empty( $row['active'] ) || empty( $row['name'] ) )
-      continue;
-
-    $emails = array_values( array_filter( array_map( 'trim', preg_split( '/[\s,;]+/', (string) $row['email'] ) ), 'is_email' ) );
-    $items = array_map( 'intval', (array) $row['donation_options'] );
+  foreach( $org_ids as $org_id ){
+    $items = wp_get_post_terms( $org_id, 'donation_option', [ 'fields' => 'ids' ] );
     $zips = [];
-    foreach( preg_split( '/[^0-9]+/', (string) $row['zip_codes'], -1, PREG_SPLIT_NO_EMPTY ) as $zip )
+    foreach( preg_split( '/[^0-9]+/', (string) get_post_meta( $org_id, 'item_partner_zip_codes', true ), -1, PREG_SPLIT_NO_EMPTY ) as $zip )
       $zips[ normalize_zip( $zip ) ] = true;
 
-    if( ! $emails || ! $items || ! $zips )
+    $emails = [];
+    $trans_dept_ids = get_org_transdepts( $org_id );
+    if( $trans_dept_ids ){
+      $contact = get_trans_dept_contact( $trans_dept_ids[0] );
+      $emails[] = $contact['contact_email'];
+      if( ! empty( $contact['cc_emails'] ) )
+        $emails = array_merge( $emails, preg_split( '/[\s,;]+/', (string) $contact['cc_emails'] ) );
+    } else {
+      $emails[] = get_field( 'default_trans_dept_contact_contact_email', $org_id );
+    }
+    $emails = array_values( array_unique( array_filter( array_map( 'trim', $emails ), 'is_email' ) ) );
+
+    if( is_wp_error( $items ) || ! $items || ! $zips || ! $emails )
       continue;
 
     $partners[] = [
-      'name'   => trim( $row['name'] ),
+      'id'     => (int) $org_id,
+      'name'   => get_the_title( $org_id ),
       'emails' => $emails,
-      'items'  => $items,
+      'items'  => array_map( 'intval', $items ),
       'zips'   => $zips,
     ];
   }
@@ -155,10 +175,10 @@ function record_partners( $donation_id, $partners, $only ){
   if( ! $donation_id || ! $partners )
     return;
 
-  $recorded = get_post_meta( $donation_id, PARTNER_META );
+  $recorded = array_map( 'intval', get_post_meta( $donation_id, PARTNER_META ) );
   foreach( $partners as $partner ){
-    if( ! in_array( $partner['name'], $recorded, true ) )
-      add_post_meta( $donation_id, PARTNER_META, $partner['name'] );
+    if( ! in_array( $partner['id'], $recorded, true ) )
+      add_post_meta( $donation_id, PARTNER_META, $partner['id'] );
   }
   update_post_meta( $donation_id, ONLY_META, $only? 1 : 0 );
 }
@@ -168,13 +188,13 @@ function record_partners( $donation_id, $partners, $only ){
  *
  * @param string $start First day, Y-m-d.
  * @param string $end   Last day, Y-m-d.
- * @return array Partner name => [ 'total', 'only' ].
+ * @return array Partner Organization ID => [ 'total', 'only' ].
  */
 function get_counts( $start, $end ){
   global $wpdb;
 
   $rows = $wpdb->get_results( $wpdb->prepare(
-    "SELECT m.meta_value AS name, COUNT(*) AS total, SUM( IF( o.meta_value = '1', 1, 0 ) ) AS only
+    "SELECT m.meta_value AS org_id, COUNT(*) AS total, SUM( IF( o.meta_value = '1', 1, 0 ) ) AS only
     FROM {$wpdb->postmeta} AS m
     INNER JOIN {$wpdb->posts} AS p ON p.ID = m.post_id
     LEFT JOIN {$wpdb->postmeta} AS o ON o.post_id = m.post_id AND o.meta_key = %s
@@ -186,19 +206,19 @@ function get_counts( $start, $end ){
 
   $counts = [];
   foreach( (array) $rows as $row )
-    $counts[ $row['name'] ] = [ 'total' => (int) $row['total'], 'only' => (int) $row['only'] ];
+    $counts[ (int) $row['org_id'] ] = [ 'total' => (int) $row['total'], 'only' => (int) $row['only'] ];
   return $counts;
 }
 
 /**
  * Lets Donations → All Donations list only donations sent to an item partner
- * (`&donman_item_partner=<name>`), for the link on the Dashboard widget.
+ * (`&donman_item_partner=<org ID>`), for the link on the Dashboard widget.
  *
  * @param \WP_Query $query The query.
  */
 function filter_partner_donations( $query ){
   if( ! is_admin() || ! $query->is_main_query() || empty( $_GET['donman_item_partner'] ) || 'donation' != $query->get( 'post_type' ) )
     return;
-  $query->set( 'meta_query', [ [ 'key' => PARTNER_META, 'value' => sanitize_text_field( wp_unslash( $_GET['donman_item_partner'] ) ) ] ] );
+  $query->set( 'meta_query', [ [ 'key' => PARTNER_META, 'value' => absint( $_GET['donman_item_partner'] ) ] ] );
 }
 add_action( 'pre_get_posts', __NAMESPACE__ . '\\filter_partner_donations' );

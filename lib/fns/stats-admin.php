@@ -564,10 +564,10 @@ function render_item_partner_widget(){
   ];
 
   // Partners set up now, then any that only have past requests.
-  $names = wp_list_pluck( get_partners(), 'name' );
-  foreach( array_keys( end( $columns ) ) as $name ){
-    if( ! in_array( $name, $names, true ) )
-      $names[] = $name;
+  $org_ids = wp_list_pluck( get_partners(), 'id' );
+  foreach( array_keys( end( $columns ) ) as $org_id ){
+    if( ! in_array( $org_id, $org_ids, true ) )
+      $org_ids[] = $org_id;
   }
 
   echo '<div class="donman-stats">';
@@ -575,19 +575,19 @@ function render_item_partner_widget(){
   foreach( array_keys( $columns ) as $label )
     echo '<th>' . esc_html( $label ) . '</th>';
   echo '</tr></thead><tbody>';
-  foreach( $names as $name ){
-    $link = admin_url( 'edit.php?post_type=donation&donman_item_partner=' . rawurlencode( $name ) );
-    echo '<tr><th scope="row" class="first"><a href="' . esc_url( $link ) . '">' . esc_html( $name ) . '</a></th>';
+  foreach( $org_ids as $org_id ){
+    $link = admin_url( 'edit.php?post_type=donation&donman_item_partner=' . $org_id );
+    echo '<tr><th scope="row" class="first"><a href="' . esc_url( $link ) . '">' . esc_html( get_the_title( $org_id ) ) . '</a></th>';
     foreach( $columns as $counts )
-      echo '<td>' . number_format( isset( $counts[ $name ] )? $counts[ $name ]['total'] : 0 ) . '</td>';
+      echo '<td>' . number_format( isset( $counts[ $org_id ] )? $counts[ $org_id ]['total'] : 0 ) . '</td>';
     echo '</tr>';
     echo '<tr><th scope="row" class="first">&nbsp;&nbsp;– Only their items</th>';
     foreach( $columns as $counts )
-      echo '<td>' . number_format( isset( $counts[ $name ] )? $counts[ $name ]['only'] : 0 ) . '</td>';
+      echo '<td>' . number_format( isset( $counts[ $org_id ] )? $counts[ $org_id ]['only'] : 0 ) . '</td>';
     echo '</tr>';
   }
   echo '</tbody></table></div>';
-  echo '<p class="description">Requests sent to each item partner. "Only their items" requests went to the partner alone; the rest also went to the orphaned donation contacts. Click a partner to see its donations. Set partners up under Donation Manager → General → Item Partners.</p>';
+  echo '<p class="description">Requests sent to each item partner. "Only their items" requests went to the partner alone; the rest also went to the orphaned donation contacts. Click a partner to see its donations. Turn an Organization into one under Organization Options → Item-Only Partner.</p>';
   echo '</div>';
 }
 
