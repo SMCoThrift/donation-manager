@@ -83,10 +83,11 @@ foreach( $donation_options as $key => $opt ) {
   $checked = '';
   if( isset( $_SESSION['donor']['items'][$opt['term_id']] ) )
       $checked = ' checked="checked"';
+  // The posted options can be missing this $key (e.g. a stale form posted
+  // after the org's options changed), so check before reading it.
   if(
-    isset( $_POST['donor'] )
-    && array_key_exists( 'options', $_POST['donor'] )
-    && array_key_exists( 'field_value', $_POST['donor']['options'][$key] )
+    isset( $_POST['donor']['options'][$key]['field_value'] )
+    && is_string( $_POST['donor']['options'][$key]['field_value'] )
     && trim( $_POST['donor']['options'][$key]['field_value'] ) == $opt['value']
   ){
     $checked = ' checked="checked"';
