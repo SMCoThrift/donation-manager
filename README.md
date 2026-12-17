@@ -5,13 +5,17 @@
 **Requires at least:** 6.5.0 \
 **Tested up to:** 6.8.3 \
 **Requires PHP:** 8.1 \
-**Stable tag:** 5.15.0 \
+**Stable tag:** 5.15.1 \
 **License:** GPLv2 or later \
 **License URI:** https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 ## Changelog
+
+### 5.15.1
+
+* Fixed a crash on the "Describe Your Donation" step: when the form came back with an error (for example, no description) and the posted donation options were missing an entry, PHP threw a TypeError and the donor's submission failed.
 
 ### 5.15.0
 
