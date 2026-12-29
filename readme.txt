@@ -4,13 +4,16 @@ Tags: donations, CPT
 Requires at least: 6.5.0
 Tested up to: 6.8.3
 Requires PHP: 8.1
-Stable tag: 5.15.1
+Stable tag: 5.15.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 A complete donation intake system for WordPress.
 
 == Changelog ==
+
+= 5.15.2 =
+* Partner API posts that get "403 Forbidden" are now retried, like timeouts and server errors (up to three attempts over about 35 minutes). On December 28, 1-800-GOT-JUNK's API returned 403s on and off for two hours while accepting other leads, and the 18 leads it refused were never retried.
 
 = 5.15.1 =
 * Fixed a crash on the "Describe Your Donation" step: when the form came back with an error (for example, no description) and the posted donation options were missing an entry, PHP threw a TypeError and the donor's submission failed.
