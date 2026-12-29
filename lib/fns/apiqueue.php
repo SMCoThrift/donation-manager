@@ -17,6 +17,15 @@ const OVERDUE_AFTER = 15 * MINUTE_IN_SECONDS;
 const ALERT_EMAIL = 'webmaster@pickupmydonation.com';
 
 /**
+ * Response codes below 500 that are retried. Every 5xx is retried too.
+ */
+const RETRY_CODES = [
+  0,   // transport error
+  403, // see handle_api_post()
+  408, // timeout
+];
+
+/**
  * Seconds to wait before each retry, keyed by the attempt being scheduled.
  */
 const RETRY_DELAYS = [
@@ -68,8 +77,11 @@ function method_key( $routing_method ){
 /**
  * Cron handler: posts a queued donation and schedules a retry if needed.
  *
- * Retries on a timeout, a transport error, or a 5xx response. A 4xx
- * means the partner rejected the data, so it isn't retried.
+ * Retries on a timeout, a transport error, a 403 or a 5xx response.
+ * Other 4xx responses mean the partner rejected the data, so they aren't
+ * retried. A 403 is retried because 1-800-GOT-JUNK's API returned 403s
+ * on and off for two hours on 2026-12-28 while accepting other posts
+ * with the same token.
  *
  * @param array $donation The donation array.
  * @param int   $attempt  Which attempt this is (1-based).
@@ -99,7 +111,7 @@ function handle_api_post( $donation, $attempt = 1 ){
   if( is_null( $code ) )
     return;
 
-  $retryable = ( 0 === $code || 408 === $code || 500 <= $code );
+  $retryable = in_array( $code, RETRY_CODES, true ) || 500 <= $code;
   if( $retryable && $attempt < MAX_ATTEMPTS ){
     $next = $attempt + 1;
     wp_schedule_single_event( time() + RETRY_DELAYS[ $next ], HOOK, [ $donation, $next ] );
